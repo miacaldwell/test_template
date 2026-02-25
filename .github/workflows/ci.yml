@@ -1,0 +1,233 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# CI — Lint, Test & Build
+# ──────────────────────────────────────────────────────────────────────────────
+# Runs on every push and pull request to the main branch.
+#
+# NOTE: GitHub Actions is disabled in the template repo itself (Settings →
+# Actions → Disable actions). This workflow only runs in repos created from
+# the template. No changes needed here — just enable Actions in your new repo.
+#
+# ┌────────────────────────────────────────────────────────────────────────────┐
+# │ NEXT STEPS — complete these TODOs before CI will pass in your new repo:   │
+# │                                                                           │
+# │ 1. GITHUB PACKAGES ACCESS                                                │
+# │    This app installs @alden-scientific/* packages from GitHub Packages.   │
+# │    GITHUB_TOKEN is repo-scoped — it can only read packages published from │
+# │    the SAME repo by default. Since @alden-scientific/auth and             │
+# │    @alden-scientific/ui are published from separate repos, you must:      │
+# │                                                                           │
+# │    a. Go to each package's settings on GitHub:                            │
+# │       • github.com/orgs/alden-scientific/packages/npm/auth/settings       │
+# │       • github.com/orgs/alden-scientific/packages/npm/ui/settings         │
+# │    b. Under "Manage Actions access", click "Add Repository"              │
+# │    c. Add YOUR NEW REPO and grant Read access                            │
+# │                                                                           │
+# │    Without this, CI will fail with ERR_PNPM_FETCH_403.                   │
+# │                                                                           │
+# │ 2. ENVIRONMENT VARIABLES (for the build step)                             │
+# │    The Vite build needs VITE_* env vars at build time (they get inlined). │
+# │    Two approaches:                                                        │
+# │                                                                           │
+# │    a. GitHub Environment secrets (recommended for deploy workflows):      │
+# │       • Create "staging" and "production" environments in repo Settings   │
+# │       • Add each VITE_* var as an environment secret/variable             │
+# │       • Uncomment the `environment:` line in the deploy job               │
+# │                                                                           │
+# │    b. Repository secrets (simpler, fine for single-environment):          │
+# │       • Add each VITE_* var as a repository secret                        │
+# │       • Reference as ${{ secrets.VITE_API_URL }} in the build step        │
+# │                                                                           │
+# │    Required vars: VITE_API_URL, VITE_REGION, VITE_USER_POOL_ID,          │
+# │    VITE_CLIENT_ID, VITE_COGNITO_DOMAIN, VITE_IDENTITY_POOL_ID,           │
+# │    VITE_DATA_BUCKET                                                       │
+# │    Optional vars: VITE_MEMBER_URL                                         │
+# │                                                                           │
+# │ 3. DEPLOYMENT (currently stubbed)                                         │
+# │    The deploy job is commented out. When ready:                           │
+# │    a. Choose your hosting (S3 + Amplify, Vercel, Netlify, etc.)          │
+# │    b. Add deployment credentials as secrets (e.g., AWS_ACCESS_KEY_ID)    │
+# │    c. Uncomment and adapt the deploy job below                            │
+# │                                                                           │
+# │ 4. BRANCH PROTECTION (recommended)                                       │
+# │    In repo Settings → Branches → Add rule for `main`:                    │
+# │    • Require status checks: "lint", "test", "build"                      │
+# │    • Require PR reviews before merging                                   │
+# │    • Require branches to be up to date                                   │
+# └────────────────────────────────────────────────────────────────────────────┘
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://npm.pkg.github.com
+          scope: "@alden-scientific"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://npm.pkg.github.com
+          scope: "@alden-scientific"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm install --frozen-lockfile
+
+      - name: Run tests
+        run: pnpm test run
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://npm.pkg.github.com
+          scope: "@alden-scientific"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        env:
+          # TODO: Replace these dummy values with GitHub secrets/variables.
+          # The Vite build requires VITE_* env vars at build time — they are
+          # statically replaced in the bundle. See "NEXT STEPS" §2 above.
+          VITE_API_URL: ${{ vars.VITE_API_URL || secrets.VITE_API_URL || 'https://api.example.com' }}
+          VITE_REGION: ${{ vars.VITE_REGION || secrets.VITE_REGION || 'us-east-1' }}
+          VITE_USER_POOL_ID: ${{ vars.VITE_USER_POOL_ID || secrets.VITE_USER_POOL_ID || 'us-east-1_PLACEHOLDER' }}
+          VITE_CLIENT_ID: ${{ vars.VITE_CLIENT_ID || secrets.VITE_CLIENT_ID || 'PLACEHOLDER' }}
+          VITE_COGNITO_DOMAIN: ${{ vars.VITE_COGNITO_DOMAIN || secrets.VITE_COGNITO_DOMAIN || 'https://auth.example.com' }}
+          VITE_IDENTITY_POOL_ID: ${{ vars.VITE_IDENTITY_POOL_ID || secrets.VITE_IDENTITY_POOL_ID || 'us-east-1:00000000-0000-0000-0000-000000000000' }}
+          VITE_DATA_BUCKET: ${{ vars.VITE_DATA_BUCKET || secrets.VITE_DATA_BUCKET || 'placeholder-bucket' }}
+        run: pnpm build
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-build-${{ github.sha }}
+          path: dist
+          retention-days: 7
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # DEPLOY (stubbed) — uncomment and adapt when ready to deploy
+  # ──────────────────────────────────────────────────────────────────────────
+  #
+  # deploy:
+  #   name: Deploy
+  #   runs-on: ubuntu-latest
+  #   needs: [build]
+  #   if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+  #   # environment: staging  # Uncomment after creating GitHub Environments
+  #   steps:
+  #     - name: Download build artifacts
+  #       uses: actions/download-artifact@v4
+  #       with:
+  #         name: app-build-${{ github.sha }}
+  #         path: dist
+  #
+  #     # ── Option A: S3 + Amplify (matches gateway/member-ui pattern) ──
+  #     #
+  #     # - name: Configure AWS credentials
+  #     #   uses: aws-actions/configure-aws-credentials@v4
+  #     #   with:
+  #     #     aws-region: ${{ vars.AWS_REGION || secrets.AWS_REGION }}
+  #     #     aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  #     #     aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  #     #
+  #     # - name: Sync to S3
+  #     #   run: aws s3 sync ./dist s3://${{ vars.S3_BUCKET_NAME }}
+  #     #
+  #     # - name: Deploy to Amplify
+  #     #   run: |
+  #     #     aws amplify start-deployment \
+  #     #       --app-id ${{ vars.AWS_AMPLIFY_APP_ID }} \
+  #     #       --branch-name staging \
+  #     #       --source-url s3://${{ vars.S3_BUCKET_NAME }} \
+  #     #       --source-url-type BUCKET_PREFIX
+  #
+  #     # ── Option B: Vercel ──
+  #     #
+  #     # - name: Deploy to Vercel
+  #     #   uses: amondnet/vercel-action@v25
+  #     #   with:
+  #     #     vercel-token: ${{ secrets.VERCEL_TOKEN }}
+  #     #     vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+  #     #     vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+  #     #     working-directory: ./dist
+  #
+  #     # ── Option C: Netlify ──
+  #     #
+  #     # - name: Deploy to Netlify
+  #     #   uses: nwtgck/actions-netlify@v3
+  #     #   with:
+  #     #     publish-dir: ./dist
+  #     #     production-branch: main
+  #     #   env:
+  #     #     NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+  #     #     NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
